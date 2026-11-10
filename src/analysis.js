@@ -3,8 +3,16 @@ export const mean = (xs) => {
   const a = xs.filter(finite);
   return a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
 };
-export const dayKey = (value) =>
-  new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(new Date(value));
+const madridDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' });
+export const dayKey = (value) => madridDay.format(new Date(value));
+export function dailyDistances(activities) {
+  const totals = new Map();
+  for (const activity of activities) {
+    const day = dayKey(activity.start);
+    totals.set(day, (totals.get(day) || 0) + activity.distance / 1000);
+  }
+  return totals;
+}
 export function pace(secondsPerKm) {
   if (!finite(secondsPerKm) || secondsPerKm <= 0) return '—';
   const s = Math.round(secondsPerKm);

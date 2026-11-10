@@ -7,6 +7,7 @@ import {
   finite,
   weekly,
   dayKey,
+  dailyDistances,
   zoneSeconds,
   drift,
   bestEffort,
@@ -449,6 +450,7 @@ function renderContent() {
           '<p class="no-data">Todavía no hay datos diarios de recuperación. Se obtienen mediante la sincronización privada de Garmin con Supabase; importar FIT o GPX no los proporciona.</p><button class="secondary" data-settings>Configurar conexión</button>',
         );
     if (health.length) {
+      const distanceByDay = dailyDistances(list);
       for (const [id, field, label] of [
         ['sleep', 'sleep_hours', 'Horas'],
         ['hrv', 'hrv', 'ms'],
@@ -466,9 +468,7 @@ function renderContent() {
           {
             name: 'Distancia',
             type: 'bar',
-            data: health.map((h) =>
-              list.filter((a) => dayKey(a.start) === h.day).reduce((s, a) => s + a.distance / 1000, 0),
-            ),
+            data: health.map((h) => distanceByDay.get(h.day) ?? 0),
           },
         ],
       });

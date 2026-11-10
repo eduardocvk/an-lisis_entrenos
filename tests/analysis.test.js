@@ -4,6 +4,7 @@ import { Encoder, Profile } from '@garmin/fitsdk';
 import {
   pace,
   dayKey,
+  dailyDistances,
   weekly,
   zoneSeconds,
   drift,
@@ -27,6 +28,27 @@ const points = Array.from({ length: 1201 }, (_, t) => ({
 test('El cambio de día se calcula en Madrid, también en verano', () => {
   assert.equal(dayKey('2026-06-01T22:30:00Z'), '2026-06-02');
   assert.equal(dayKey('2026-01-01T22:30:00Z'), '2026-01-01');
+});
+test('Recuperación suma cada sesión una sola vez y agrupa por el día de Madrid', () => {
+  let reads = 0;
+  const sessions = [
+    { start: '2026-06-01T22:30:00Z', distance: 5000 },
+    { start: '2026-06-02T10:00:00Z', distance: 2500 },
+    { start: '2026-06-03T10:00:00Z', distance: 3000 },
+  ].map((session) => ({
+    ...session,
+    get start() {
+      reads++;
+      return session.start;
+    },
+  }));
+  const totals = dailyDistances(sessions);
+  assert.equal(reads, sessions.length);
+  assert.deepEqual(
+    ['2026-06-01', '2026-06-02', '2026-06-03'].map((day) => totals.get(day) ?? 0),
+    [0, 7.5, 3],
+  );
+  assert.equal(dailyDistances([]).size, 0);
 });
 test('Ritmo redondea sin producir segundos 60 y respeta ausencias', () => {
   assert.equal(pace(299.6), '5:00');

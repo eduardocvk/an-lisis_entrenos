@@ -2,6 +2,8 @@ import { Decoder, Stream } from '@garmin/fitsdk';
 import { unzipSync } from 'fflate';
 import { finite, mean, haversine, hasGPS } from './analysis.js';
 
+export class UnsupportedActivity extends Error {}
+
 const number = (value) =>
   value == null || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
 const degrees = (value) => (finite(value) ? (value * 180) / 2147483648 : null);
@@ -9,7 +11,7 @@ export function normalize({ name, start, points, laps = [], summary = {}, sport 
   const stamp = new Date(start).getTime();
   if (!Number.isFinite(stamp)) throw new Error('La actividad no tiene una fecha válida.');
   if (!['running', 'trail', 'trailRunning', 'treadmill'].includes(sport))
-    throw new Error('Solo se admiten actividades de carrera.');
+    throw new UnsupportedActivity('Solo se admiten actividades de carrera.');
   points = points.filter((p) => finite(p.t)).sort((a, b) => a.t - b.t);
   let distance = 0,
     previous = null;
@@ -33,7 +35,7 @@ export function normalize({ name, start, points, laps = [], summary = {}, sport 
   const elapsed = points.length > 1 ? points.at(-1).t - points[0].t : 0;
   const seconds = number(summary.duration) ?? elapsed;
   if (total <= 0 || seconds <= 0)
-    throw new Error('No hay distancia y duración suficientes para analizar esta actividad.');
+    throw new UnsupportedActivity('No hay distancia y duración suficientes para analizar esta actividad.');
   // Stable across FIT/GPX imports and Garmin downloads; avoids duplicate copies of a run.
   const id = `run-${new Date(stamp)
     .toISOString()
@@ -65,7 +67,9 @@ export function parseFit(bytes, name = 'Carrera') {
   if (errors.length) throw new Error('No se ha podido decodificar el FIT completo.');
   const sessions = messages.sessionMesgs || [];
   if (sessions.length !== 1)
-    throw new Error('Se admite una sesión de carrera por FIT; separa los archivos multideporte.');
+    throw new UnsupportedActivity(
+      'Se admite una sesión de carrera por FIT; separa los archivos multideporte.',
+    );
   const session = sessions[0];
   const start = session.startTime;
   const origin = new Date(start).getTime();

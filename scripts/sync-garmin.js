@@ -1,10 +1,9 @@
 // Runs only in Node/GitHub Actions. Never import this module from the frontend.
 import { createClient } from '@supabase/supabase-js';
 import { unzipSync, gzipSync, strToU8 } from 'fflate';
-import { parseFit } from '../src/import.js';
+import { parseFit, UnsupportedActivity } from '../src/import.js';
 import { readGarminToken, readGarminJson } from './garmin-response.js';
 import { healthMetrics } from './garmin-health.js';
-import { appendFileSync } from 'node:fs';
 
 const required = ['GARMIN_PERSONAL_API_KEY', 'SUPABASE_URL', 'SUPABASE_SECRET_KEY', 'SUPABASE_USER_ID'];
 for (const key of required)
@@ -41,6 +40,7 @@ async function request(path, options = {}) {
 }
 let imported = 0;
 const issues = [];
+let skipped = 0;
 try {
   // Validate target identity before writing any personal data.
   const target = check(await supabase.auth.admin.getUserById(userId));
@@ -103,7 +103,7 @@ try {
           },
         });
         const fits = Object.values(files);
-        if (fits.length !== 1) throw new Error('Se esperaba un único FIT de carrera.');
+        if (fits.length !== 1) throw new UnsupportedActivity('Se esperaba un único FIT de carrera.');
         const run = parseFit(fits[0], item.activityName || 'Carrera');
         run.garminId = garminId;
         run.source = 'Garmin Personal API';
@@ -141,10 +141,14 @@ try {
             .from('activities')
             .upsert({ user_id: userId, id: run.id, summary }, { onConflict: 'user_id,id' }),
         );
+        known.set(garminId, { summary });
         imported++;
       } catch (e) {
-        issues.push(e.message);
-        console.error(`Una actividad no se ha importado: ${e.message}`);
+        if (e instanceof UnsupportedActivity) skipped++;
+        else {
+          issues.push(e.message);
+          if (/^Garmin HTTP (401|403|429) /.test(e.message)) throw e;
+        }
       }
       await sleep(1500);
     }
@@ -208,20 +212,18 @@ try {
     );
     healthImported++;
   }
-  const message = `${imported} actividades importadas. ${issues.length} incidencias.${reachedLimit ? ' Límite del lote alcanzado; vuelve a ejecutar con full_history=true para continuar.' : ''}`;
+  const message = `${backfill || full ? 'Histórico' : 'Sincronización'} · ${imported} actividades importadas. ${skipped} omitidas por formato, deporte o datos insuficientes. ${healthImported} días de recuperación guardados. ${issues.length} incidencias.${reachedLimit ? ' Límite del lote alcanzado; vuelve a ejecutar con full_history=true para continuar.' : ''}`;
   check(
-    await supabase
-      .from('sync_runs')
-      .insert({ user_id: userId, status: issues.length ? 'partial' : 'success', imported, message }),
+    await supabase.from('sync_runs').insert({
+      user_id: userId,
+      status: issues.length || skipped ? 'partial' : 'success',
+      imported,
+      message,
+    }),
   );
   console.log(message);
   console.log(`${healthImported} días de recuperación consultados y guardados.`);
   for (const issue of new Set(issues)) console.error(issue);
-  if (process.env.GITHUB_OUTPUT)
-    appendFileSync(
-      process.env.GITHUB_OUTPUT,
-      `continue_history=${backfill && (reachedLimit || healthDates.length === 90) && (imported > 0 || healthImported > 0)}\n`,
-    );
   if (issues.length) process.exitCode = 1;
 } catch (e) {
   await supabase.from('sync_runs').insert({ user_id: userId, status: 'error', imported, message: e.message });

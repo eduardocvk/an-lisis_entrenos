@@ -7,6 +7,7 @@ import {
   finite,
   weekly,
   dayKey,
+  recentRange,
   dailyDistances,
   zoneSeconds,
   drift,
@@ -145,7 +146,7 @@ function rows(list, select = false) {
 }
 
 function shell() {
-  app.innerHTML = `<aside class="sidebar"><a href="#overview" class="brand"><span class="brand-mark">r.</span> rastro<span class="brand-dot">●</span></a><p class="nav-caption">TU CUADERNO DE CARRERA</p><nav aria-label="Secciones">${views.map(([id, label, path]) => `<button data-view="${id}">${icon(path)}<span>${label}</span></button>`).join('')}</nav><div class="sidebar-bottom"><div class="privacy-note">${icon('M12 3l8 4v5c0 5-8 9-8 9s-8-4-8-9V7z')}<span>Tus datos, tu recorrido<small id="storage-label">Almacenamiento en este navegador</small></span></div><button data-settings>${icon('M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v3 M12 19v3 M2 12h3 M19 12h3')}<span>Conexión y ajustes</span></button></div></aside><div class="workspace"><header><span class="breadcrumb">ENTRENAMIENTO <span>/</span> CARRERA</span><div class="header-actions"><button data-settings class="icon-button" aria-label="Conexión y ajustes" title="Conexión y ajustes">⚙</button><button id="account" data-settings class="status-pill">Iniciar sesión</button><button data-refresh class="secondary">Actualizar datos</button><button data-import class="primary">+ Importar</button></div></header><main><div id="notice" class="notice" role="status" aria-live="polite" hidden></div><div class="page-heading"><div><p class="eyebrow">CADA CARRERA CUENTA</p><h1 id="page-title"></h1><p id="page-subtitle"></p></div><button class="secondary" data-export>Exportar copia</button></div><div class="filters"><label>Desde<input type="date" id="from"></label><label>Hasta<input type="date" id="to"></label><label>Modalidad<select id="sport"><option value="all">Toda la carrera</option><option value="road">Carrera</option><option value="trail">Trail</option></select></label><label class="search">Buscar<input type="search" id="search" placeholder="Nombre o etiqueta…"></label><button class="text-button" id="reset">Todo el histórico</button></div><div id="content"></div><footer>RASTRO <span>Tu progreso, con perspectiva.</span><span id="count"></span></footer></main></div><input id="files" type="file" accept=".fit,.gpx,.zip,.json" multiple hidden><dialog id="dialog"></dialog>`;
+  app.innerHTML = `<aside class="sidebar"><a href="#overview" class="brand"><span class="brand-mark">r.</span> rastro<span class="brand-dot">●</span></a><p class="nav-caption">TU CUADERNO DE CARRERA</p><nav aria-label="Secciones">${views.map(([id, label, path]) => `<button data-view="${id}">${icon(path)}<span>${label}</span></button>`).join('')}</nav><div class="sidebar-bottom"><div class="privacy-note">${icon('M12 3l8 4v5c0 5-8 9-8 9s-8-4-8-9V7z')}<span>Tus datos, tu recorrido<small id="storage-label">Almacenamiento en este navegador</small></span></div><button data-settings>${icon('M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v3 M12 19v3 M2 12h3 M19 12h3')}<span>Conexión y ajustes</span></button></div></aside><div class="workspace"><header><span class="breadcrumb">ENTRENAMIENTO <span>/</span> CARRERA</span><div class="header-actions"><button data-settings class="icon-button" aria-label="Conexión y ajustes" title="Conexión y ajustes">⚙</button><button id="account" data-settings class="status-pill">Iniciar sesión</button><button data-refresh class="secondary">Actualizar datos</button><button data-import class="primary">+ Importar</button></div></header><main><div id="notice" class="notice" role="status" aria-live="polite" hidden></div><div class="page-heading"><div><p class="eyebrow">CADA CARRERA CUENTA</p><h1 id="page-title"></h1><p id="page-subtitle"></p></div><button class="secondary" data-export>Exportar copia</button></div><div class="filters"><label>Periodo<select id="recent"><option value="">Personalizado</option><option value="7">Últimos 7 días</option><option value="28">Últimos 28 días</option><option value="90">Últimos 90 días</option></select></label><label>Desde<input type="date" id="from"></label><label>Hasta<input type="date" id="to"></label><label>Modalidad<select id="sport"><option value="all">Toda la carrera</option><option value="road">Carrera</option><option value="trail">Trail</option></select></label><label class="search">Buscar<input type="search" id="search" placeholder="Nombre o etiqueta…"></label><button class="text-button" id="reset">Todo el histórico</button></div><div id="content"></div><footer>RASTRO <span>Tu progreso, con perspectiva.</span><span id="count"></span></footer></main></div><input id="files" type="file" accept=".fit,.gpx,.zip,.json" multiple hidden><dialog id="dialog"></dialog>`;
   const refreshButton = document.querySelector('[data-refresh]');
   refreshButton.before(document.querySelector('header [data-import]'));
   const refreshControls = document.createElement('div');
@@ -645,11 +646,38 @@ function exportBackup() {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+async function showSyncHistory(panel) {
+  try {
+    const { data, error } = await state.cloud
+      .from('sync_runs')
+      .select('finished_at,status,imported,message')
+      .eq('user_id', state.user.id)
+      .order('finished_at', { ascending: false })
+      .limit(5);
+    if (error) throw error;
+    const labels = { success: 'Completada', partial: 'Parcial', error: 'Error' };
+    const format = new Intl.DateTimeFormat('es-ES', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'Europe/Madrid',
+    });
+    panel.innerHTML =
+      data
+        .map(
+          (run, i) =>
+            `<details ${i === 0 ? 'open' : ''}><summary>${esc(format.format(new Date(run.finished_at)))} · ${esc(labels[run.status])} · ${num(run.imported)} importadas</summary><p class="hint">${esc(run.message)}</p></details>`,
+        )
+        .join('') || 'Todavía no hay sincronizaciones registradas.';
+  } catch {
+    panel.textContent = 'No se pudo consultar el historial de Garmin.';
+  }
+}
 function settings() {
   const config = cloudConfig() || {};
   showDialog(
-    `<p class="eyebrow">TU ESPACIO PRIVADO</p><h2>Conexión y ajustes</h2><p>El modo local guarda las actividades en este navegador. La nube usa tu proyecto de Supabase con permisos privados.</p><form id="cloud-form"><details ${config.url ? '' : 'open'}><summary>Configuración de la conexión</summary><label>URL de Supabase<input name="url" type="url" required value="${esc(config.url)}" placeholder="https://tu-proyecto.supabase.co"></label><label>Clave publicable (sb_publishable_… o anon)<input name="key" required autocomplete="off" value="${esc(config.key)}"></label></details><label>Correo de acceso a Rastro<input name="email" type="email" autocomplete="username" required></label><label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label><button class="primary">Iniciar sesión</button><p id="auth-state" role="status"></p></form><p class="hint">Utiliza tu correo y la contraseña de Rastro. Los archivos y métricas de tu cuenta requieren iniciar sesión.</p>${state.user ? '<button class="secondary" id="logout">Cerrar sesión y volver a datos locales</button>' : ''}<hr><form id="zones-form"><h3>Zonas de frecuencia cardiaca</h3><p>Cuatro límites crecientes en ppm. Son valores iniciales editables; ajústalos a tus zonas personales.</p><div class="zone-inputs">${state.zones.map((z, i) => `<label>Límite Z${i + 1}/Z${i + 2}<input name="z${i}" type="number" min="30" max="250" required value="${z}"></label>`).join('')}</div><button class="secondary">Guardar zonas</button><p id="zones-state" role="status"></p></form>`,
+    `<p class="eyebrow">TU ESPACIO PRIVADO</p><h2>Conexión y ajustes</h2>${state.user ? '<h3>Últimas sincronizaciones de Garmin</h3><div id="sync-history" aria-live="polite">Consultando…</div><hr>' : ''}<p>El modo local guarda las actividades en este navegador. La nube usa tu proyecto de Supabase con permisos privados.</p><form id="cloud-form"><details ${config.url ? '' : 'open'}><summary>Configuración de la conexión</summary><label>URL de Supabase<input name="url" type="url" required value="${esc(config.url)}" placeholder="https://tu-proyecto.supabase.co"></label><label>Clave publicable (sb_publishable_… o anon)<input name="key" required autocomplete="off" value="${esc(config.key)}"></label></details><label>Correo de acceso a Rastro<input name="email" type="email" autocomplete="username" required></label><label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label><button class="primary">Iniciar sesión</button><p id="auth-state" role="status"></p></form><p class="hint">Utiliza tu correo y la contraseña de Rastro. Los archivos y métricas de tu cuenta requieren iniciar sesión.</p>${state.user ? '<button class="secondary" id="logout">Cerrar sesión y volver a datos locales</button>' : ''}<hr><form id="zones-form"><h3>Zonas de frecuencia cardiaca</h3><p>Cuatro límites crecientes en ppm. Son valores iniciales editables; ajústalos a tus zonas personales.</p><div class="zone-inputs">${state.zones.map((z, i) => `<label>Límite Z${i + 1}/Z${i + 2}<input name="z${i}" type="number" min="30" max="250" required value="${z}"></label>`).join('')}</div><button class="secondary">Guardar zonas</button><p id="zones-state" role="status"></p></form>`,
   );
+  if (state.user) showSyncHistory(document.querySelector('#sync-history'));
   document.querySelector('#cloud-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.currentTarget,
@@ -748,6 +776,7 @@ async function onClick(event) {
     else if (target.hasAttribute('data-refresh')) await refresh();
     else if (target.id === 'reset') {
       state.activityPage = 0;
+      document.querySelector('#recent').value = '';
       state.from = '';
       state.to = '';
       state.search = '';
@@ -774,7 +803,16 @@ function onChange(event) {
     renderContent();
     return;
   }
+  if (e.id === 'recent' && e.value) {
+    Object.assign(state, recentRange(Number(e.value)));
+    document.querySelector('#from').value = state.from;
+    document.querySelector('#to').value = state.to;
+    state.activityPage = 0;
+    renderContent();
+    return;
+  }
   if (['from', 'to', 'sport'].includes(e.id)) {
+    if (e.id !== 'sport') document.querySelector('#recent').value = '';
     state.activityPage = 0;
     state[e.id] = e.value;
     renderContent();

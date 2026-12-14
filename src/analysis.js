@@ -5,6 +5,12 @@ export const mean = (xs) => {
 };
 const madridDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' });
 export const dayKey = (value) => madridDay.format(new Date(value));
+export function recentRange(days, now = new Date()) {
+  const to = dayKey(now);
+  const first = new Date(to + 'T12:00:00Z');
+  first.setUTCDate(first.getUTCDate() - days + 1);
+  return { from: first.toISOString().slice(0, 10), to };
+}
 export function dailyDistances(activities) {
   const totals = new Map();
   for (const activity of activities) {

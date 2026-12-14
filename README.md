@@ -12,11 +12,13 @@ El proyecto independiente `rastro-entrenos` está en la organización `eduardocv
 
 Entrenamientos presenta 50 filas por página, empezando por las sesiones más recientes; los filtros reinician la paginación y la selección para comparar se conserva entre páginas. En Distancia por periodo, pasar el ratón muestra el periodo y su distancia, y pulsar una barra abre la lista de sesiones. Cuándo corres muestra únicamente el día de la semana y el número de sesiones.
 
+En Conexión y ajustes puedes consultar las cinco últimas sincronizaciones de tu cuenta. Los filtros de 7, 28 y 90 días incluyen hoy según la hora de Madrid y conservan la modalidad y la búsqueda.
+
 La distancia se muestra en un único gráfico agrupable por semana (lunes a domingo), mes o año. Las ventanas de los gráficos permiten abrir las sesiones asociadas, con fecha y hora; los agregados incluyen la lista completa. El mapa muestra también fecha y hora. El estado de actualización aparece junto a su botón, con Importar a su izquierda.
 
 La interfaz usa azul tinta, violeta y coral, texto ampliado y explicaciones desplegables. La vista general añade volumen mensual, frecuencia por día de la semana y duración por sesión. Recuperación muestra todos los registros sincronizados y el número de días con mediciones reales.
 
-El workflow **Completar histórico Garmin** recorre todas las carreras, omite las ya importadas y consulta hasta 90 días pendientes de recuperación por ejecución desde la primera carrera conocida. Se ejecuta cada hora mientras `GARMIN_SYNC_ENABLED=true`; comparte el bloqueo con la sincronización habitual. Un día sin medición no se convierte en cero. Los errores temporales quedan pendientes de reintento. La disponibilidad anterior depende del histórico conservado por Garmin y de los dispositivos utilizados.
+El workflow **Completar histórico Garmin** recorre todas las carreras, omite las ya importadas y consulta hasta 90 días pendientes de recuperación por ejecución desde la primera carrera conocida. Solo se ejecuta manualmente desde Actions y comparte el bloqueo con la sincronización habitual. Los ZIP sin un único FIT, las sesiones incompatibles y las carreras sin distancia o duración suficientes se contabilizan como omisiones. Los fallos de descarga o almacenamiento siguen generando avisos. Un día sin medición no se convierte en cero. Los errores temporales quedan pendientes de reintento. La disponibilidad anterior depende del histórico conservado por Garmin y de los dispositivos utilizados.
 
 - Importación múltiple de FIT con el SDK oficial de Garmin, GPX con tiempos, ZIP de FIT y copias JSON de Rastro. Rechaza archivos dañados y actividades FIT que no sean de carrera. No contiene entrenamientos ficticios.
 - Resumen, explorador con filtros, kilómetros por semana, ritmo global ponderado y desnivel disponible.
@@ -80,7 +82,7 @@ Estas políticas se entregan como código; hay que ejecutarlas y verificar su co
 
 ## Sincronización oficial de Garmin
 
-El histórico continúa mediante ejecuciones programadas, con pausas entre peticiones. Ante una respuesta HTTP 429 respeta el tiempo de espera indicado por Garmin cuando está disponible y aplica esperas crecientes. Los errores se identifican por servicio y código HTTP; una incidencia no borra las importaciones completadas. Los nuevos detalles se guardan comprimidos con gzip y el lector conserva compatibilidad con los JSON anteriores.
+El histórico continúa mediante ejecuciones manuales, con pausas entre peticiones. Ante una respuesta HTTP 429 respeta el tiempo de espera indicado por Garmin cuando está disponible y aplica esperas crecientes. Los errores se identifican por servicio y código HTTP; una incidencia no borra las importaciones completadas. Los nuevos detalles se guardan comprimidos con gzip y el lector conserva compatibilidad con los JSON anteriores.
 
 El workflow manual **Comprobar conexión Garmin** valida el secreto `GARMIN_PERSONAL_API_KEY` y el acceso al listado de carreras sin necesitar Supabase. No guarda archivos ni publica tokens o detalles de actividades. La sincronización completa es un workflow distinto y requiere las credenciales de Supabase.
 
